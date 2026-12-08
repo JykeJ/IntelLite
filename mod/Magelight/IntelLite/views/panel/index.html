@@ -128,14 +128,21 @@
               Ask for confirmation before NPC-initiated actions
             </label>
           </div>
+          <div class="row hotkey-row" id="launcher-row" style="display: none">
+            <span class="label">Mod list</span>
+            <div class="hotkey-controls">
+              <span class="hotkey-name">Magelight mod list</span>
+              <span class="hotkey-hint">Press PageUp (or your Magelight toggle key) and choose IntelLite</span>
+            </div>
+          </div>
           <div class="row hotkey-row">
-            <span class="label">Panel hotkey</span>
+            <span class="label" id="hotkey-label">Panel hotkey</span>
             <div class="hotkey-controls">
               <span id="set-hotkey" class="hotkey-name">-</span>
               <span id="hotkey-hint" class="hotkey-hint"></span>
             </div>
           </div>
-          <p class="legend">Hotkey is set in settings.json</p>
+          <p class="legend" id="hotkey-legend">Hotkey is set in settings.json</p>
           <dl class="kv">
             <dt>Mod version</dt><dd id="set-mod-version">-</dd>
             <dt>SkyrimNet API</dt><dd id="set-skyrimnet-api">-</dd>

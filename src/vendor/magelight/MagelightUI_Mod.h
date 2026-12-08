@@ -47,6 +47,8 @@ namespace MAGELIGHT_API {
             float         uiScale      = 0.0f;    // 0 = host default
             DomReadyFn    onDomReady   = nullptr; // fires when the page's DOM is ready
             std::uint32_t hibernateMs  = 0;       // >0: release the View+texture after this long hidden
+                                                  // (host 1.10.0+: or this long loaded and never shown,
+                                                  // unless the view prepaints)
         };
 
         MagelightMod() = default;
@@ -117,6 +119,60 @@ namespace MAGELIGHT_API {
             if (opts.hibernateMs && m_v4->hostVersionNumber >= 1600)
                 m_v4->SetViewHibernate(id, opts.hibernateMs);
             return id;
+        }
+
+        /// Let this mod's pages read a folder above their own, for pages kept
+        /// outside Data\Magelight that share files (Data\<YourUI>\views\MyMod\
+        /// holding Hud\Hud.html and Scripts\Global.js). Absolute path inside the
+        /// game's Data folder; call before createView. False when the host is
+        /// older than 1.9.2 or refuses the folder (v4()->GetLastErrorMessage
+        /// says why).
+        bool addPageRoot(const char* absFolder)
+        {
+            if (!m_v4 || !m_mod || m_v4->hostVersionNumber < 10902 || m_v4->QueryCapability("pageRoot") != 1)
+                return false;
+            return m_v4->AddPageRoot(m_mod, absFolder) == Result::Ok;
+        }
+
+        /// List a view in the host's mod list, the page the host's toggle key
+        /// opens (SetViewLauncherEntry; docs/CPP.md "The mod list"). title
+        /// nullptr = this mod's display name; iconAbsPath a .png or .jpg in
+        /// your mod's folder, nullptr = a drawn letter. With `open` the host
+        /// calls it on the game thread and you open the page yourself; without
+        /// it the host opens the view as a hotkey toggle would, paused when
+        /// `pause`. False when the host is older than 1.11.0 or refuses.
+        bool listInLauncher(ViewId view, const char* title, const char* iconAbsPath,
+                            LauncherOpenFn open = nullptr, void* user = nullptr, bool pause = false)
+        {
+            if (!m_v4 || !m_mod || m_v4->hostVersionNumber < 11100) return false;
+            LauncherEntryDesc d{};
+            d.size = sizeof(d);
+            d.flags = pause ? kLauncherFlagPause : 0;
+            d.title = title;
+            d.iconPath = iconAbsPath;
+            d.open = open;
+            d.user = user;
+            return m_v4->SetViewLauncherEntry(view, &d) == Result::Ok;
+        }
+
+        /// For an assistive plugin: fn hears the page core's accessibility
+        /// messages from every mod's shown pages (SetAccessibilityListener; one
+        /// JSON object per call, the page's own text: parse it as untrusted),
+        /// on this mod's callback thread. nullptr removes it. False when the
+        /// host is older than 1.10.0.
+        bool setAccessibilityListener(AccessibilityFn fn, void* user)
+        {
+            if (!m_v4 || !m_mod || m_v4->hostVersionNumber < 11000 || m_v4->QueryCapability("a11y") != 1)
+                return false;
+            return m_v4->SetAccessibilityListener(m_mod, fn, user) == Result::Ok;
+        }
+
+        /// The view that holds UI mode, any mod's; 0 when none or when the host
+        /// is older than 1.10.0.
+        ViewId uiModeView() const
+        {
+            if (!m_v4 || m_v4->hostVersionNumber < 11000 || m_v4->QueryCapability("uiModeView") != 1) return 0;
+            return m_v4->GetUIModeView();
         }
 
         /// Called when UI mode LEAVES this view (Escape, its hotkey, a lost

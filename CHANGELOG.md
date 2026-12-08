@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+* On Magelight 1.11+, the panel is listed in Magelight's mod list (PageUp by default). No fallback hotkey is bound by default; set one in settings.json for a direct key. Update Magelight UI to 1.11.0+ for the mod-list entry; older hosts still work with a fallback key.
+
 ## 0.1.1
 
 * Improved the staged non-essential assassination path with a dedicated hold package, collision handling around the scene, and a retry/teleport recovery for refused attempts.

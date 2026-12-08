@@ -9,6 +9,7 @@ carry out in the world: fetching a person, delivering a message, arranging a lat
 - The same DLL is built for SE 1.5.97 and other AE 1.6.x / 1.7.x builds, but **those are
   untested**.
 - **Skyrim VR is not tested / support is unknown.**
+- **This 0.1.2 update is intended for Magelight UI 1.11.0 or newer.** On older Magelight hosts IntelLite still loads, but the new mod-list entry is unavailable; set a fallback key in `settings.json`.
 
 ## Requirements
 
@@ -16,7 +17,7 @@ carry out in the world: fetching a person, delivering a message, arranging a lat
 - SKSE64 for the exact game version.
 - Address Library for SKSE Plugins, v13 all-in-one.
 - SkyrimNet 0.25.0 or newer, configured and working with its own dependencies.
-- Magelight UI 0.16.0 or newer.
+- Magelight UI 0.16.0 or newer. **Update to 1.11.0+ for this release's mod-list entry.** No fallback hotkey is bound by default; on older hosts, set one in `settings.json`.
 - PapyrusUtil SE and powerofthree's Papyrus Extender.
 - powerofthree's Tweaks (editor IDs).
 - Microsoft Visual C++ Redistributable 2015-2022 (x64).
@@ -27,7 +28,7 @@ carry out in the world: fetching a person, delivering a message, arranging a lat
 1. Install the release archive with MO2 or Vortex.
 2. Enable `IntelLiteData.esp`.
 3. Launch the game through SKSE.
-(4. Open the panel with the hotkey. Right Alt by default.)
+4. Open the panel: on Magelight 1.11+, press the Magelight toggle key (PageUp by default) and choose IntelLite from the mod list. On older hosts, set a fallback key in `settings.json` first.
 
 The first run creates `Data/SKSE/Plugins/IntelLite/settings.json`. Under MO2, writes there go to the overwrite folder. There is no load-order position requirement; the plugin is ESL-flagged.
 
@@ -39,7 +40,7 @@ IntelLite registers five actions natively with SkyrimNet: Fetch Person, Deliver 
 
 ### Panel
 
-The Actions tab lists nearby NPCs, lets you pick an executor and a target, choose an action, fill in its parameters and Execute. Active Actions lists the running tasks and offers Cancel for each. The Settings tab holds the confirmation toggle, a hotkey hint, the blacklist and version info. Opening the panel pauses the game and suppresses SkyrimNet's native hotkeys while it is open.
+The Actions tab lists nearby NPCs, lets you pick an executor and a target, choose an action, fill in its parameters and Execute. Active Actions lists the running tasks and offers Cancel for each. The Settings tab holds the confirmation toggle, the optional fallback hotkey, the blacklist and version info. On Magelight 1.11+ the panel is listed in Magelight's mod list; no direct key is bound unless you set one. Opening the panel pauses the game and suppresses SkyrimNet's native hotkeys while it is open.
 
 ### Fetch Person
 
@@ -85,7 +86,7 @@ Failed Off-Screen assassination attempts make a world knowledge entry gated to t
 "hotkeyScancode": <1-255>
 ```
 
-The numeric value wins if both are present. The default is Right Alt. The file is read at game start; there is no in-game key capture, so edit the file and restart. A `_help` line in the file lists names and example codes: RightAlt=184, G=34, F10=68.
+The numeric value wins if both are present. No key is bound by default. Set `"hotkey"` or `"hotkeyScancode"` here to add a direct fallback; leave `"hotkey"` empty (or `"none"`) and `"hotkeyScancode": 0` to keep it off. On older Magelight hosts a key is required. The file is read at game start; there is no in-game key capture, so edit the file and restart. A `_help` line in the file lists names and example codes: RightAlt=184, G=34, F10=68.
 
 ### blacklist.json
 
@@ -123,7 +124,8 @@ IntelLite: runtime <SE|AE|VR> <version> | SkyrimNet <API vN|absent> | Magelight 
 | `Magelight absent` | Install and enable Magelight UI 0.16 or newer; the panel and consent card need it. |
 | `movement simulation` | Enable `IntelLiteData.esp`; check PapyrusUtil SE and powerofthree's Papyrus Extender. |
 | SKSE error about Address Library | Install Address Library v13 all-in-one matching the game version. |
-| Hotkey unavailable | Edit `settings.json` to another key and restart. |
+| Fallback hotkey unavailable | Edit `settings.json` to another key and restart, or clear it to use the Magelight mod list. |
+| Panel missing from the Magelight mod list | Magelight 1.11+ lists it; check `Magelight.json` `launcher`/`toggleKey`, or set a fallback key in `settings.json`. |
 | Task stuck | The log names the leg and the recover reason. A locked door, combat or an off-screen deadline explains most cases. Include the log in a report. |
 
 When reporting, include the game version, SKSE version, Address Library version, SkyrimNet version, Magelight version, `IntelLite.log`, and what you were doing.

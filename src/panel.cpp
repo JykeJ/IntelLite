@@ -505,6 +505,35 @@ namespace intellite::panel
 			PushStatus();
 		}
 
+		bool LauncherListEnabled()
+		{
+			return g_v4 && g_v4->hostVersionNumber >= 11100 &&
+			       g_v4->QueryCapability("launcher") == 1;
+		}
+
+		void RegisterLauncherEntry()
+		{
+			if (!g_v4 || !g_view || g_v4->hostVersionNumber < 11100) return;
+
+			MAGELIGHT_API::LauncherEntryDesc d{};
+			d.size     = sizeof(d);
+			d.flags    = MAGELIGHT_API::kLauncherFlagPause;
+			d.title    = "IntelLite";
+			d.iconPath = nullptr;
+			d.open     = nullptr;
+			d.user     = nullptr;
+
+			const auto r = g_v4->SetViewLauncherEntry(g_view, &d);
+			if (r == MAGELIGHT_API::Result::Ok) {
+				logs::info("Magelight: IntelLite added to the mod list (host {}, list {})",
+					g_v4->hostVersion ? g_v4->hostVersion : "unknown",
+					LauncherListEnabled() ? "enabled" : "disabled");
+			} else {
+				logs::warn("Magelight: mod-list entry refused - {}",
+					g_v4->GetLastErrorMessage(g_modId));
+			}
+		}
+
 		// Bind the stored key to the panel view through the host: unbind every
 		// previous binding of the view, then bind the DirectInput scancode with
 		// the paused-UI-mode toggle. The host fires it outside engine menus, and
@@ -517,9 +546,15 @@ namespace intellite::panel
 			}
 			if (!g_v4 || !g_view || !g_v4->BindHotkey) return;
 			g_v4->BindHotkey(g_view, 0, MAGELIGHT_API::kHotkeyActionUnbind);  // scancode 0 = every binding of the view
-			const auto r = g_v4->BindHotkey(g_view, hotkey::Scancode(), MAGELIGHT_API::kHotkeyActionToggleUIModePaused);
+			const auto code = hotkey::Scancode();
+			if (code == 0) {
+				logs::info("IntelLite hotkey: no fallback key set");
+				return;
+			}
+			const auto r = g_v4->BindHotkey(g_view, code, MAGELIGHT_API::kHotkeyActionToggleUIModePaused);
 			if (r == MAGELIGHT_API::Result::Ok) {
-				logs::info("IntelLite hotkey: host-bound {} (toggle opens/closes the panel)", hotkey::KeyName());
+				logs::info("IntelLite hotkey: host-bound {} ({})", hotkey::KeyName(),
+					LauncherListEnabled() ? "fallback" : "toggle opens/closes the panel");
 			} else {
 				{
 					std::lock_guard lock(g_hotkeyErrorMutex);
@@ -1531,8 +1566,9 @@ namespace intellite::panel
 		g_v4->RegisterJSListenerEx(g_view, "blacklistAdd", &OnBlacklistAdd, nullptr);
 		g_v4->RegisterJSListenerEx(g_view, "blacklistRemove", &OnBlacklistRemove, nullptr);
 
-		// The host owns the toggle: bind the stored key to the panel now that
-		// the view and its JS listeners exist.
+		// Magelight 1.11+ lists the panel in the host mod list; the stored key
+		// stays as the fallback for older hosts or a disabled list.
+		RegisterLauncherEntry();
 		BindPanelHotkey();
 
 		// The consent prompt: a second, hidden Popup-layer view raised by a
@@ -1587,7 +1623,19 @@ namespace intellite::panel
 
 		CenterView();  // near no-op at kDataLoaded; panelReady re-centers
 
-		logs::info("IntelLite: panel ready - toggle with {}", hotkey::KeyName());
+		const bool launcher = LauncherListEnabled();
+		const bool hasKey = hotkey::Scancode() != 0;
+		if (launcher) {
+			if (hasKey) {
+				logs::info("IntelLite: panel ready - open from the Magelight mod list (fallback key {})", hotkey::KeyName());
+			} else {
+				logs::info("IntelLite: panel ready - open from the Magelight mod list (no fallback key)");
+			}
+		} else if (hasKey) {
+			logs::info("IntelLite: panel ready - toggle with {}", hotkey::KeyName());
+		} else {
+			logs::warn("IntelLite: panel has no direct key - set one in settings.json (Magelight mod list unavailable)");
+		}
 	}
 
 	void PushStatus()
@@ -1608,6 +1656,7 @@ namespace intellite::panel
 			? v4->hostVersion
 			: "unknown";
 		status["hotkey"]         = hotkey::KeyName();
+		status["launcher"]       = LauncherListEnabled() ? 1 : 0;
 		status["hotkeyError"]    = std::move(hotkeyError);
 		status["confirm"]        = tasks::ConfirmPromptsEnabled() ? 1 : 0;
 		status["blacklist"]     = actors::BlacklistEntries();

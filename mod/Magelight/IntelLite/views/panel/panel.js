@@ -217,6 +217,18 @@
     var hotkeyHint = el('hotkey-hint');
     if (hotkeyHint) hotkeyHint.textContent = s.hotkeyError || '';
 
+    var launcher = !!s.launcher;
+    var launcherRow = el('launcher-row');
+    if (launcherRow) launcherRow.style.display = launcher ? '' : 'none';
+    var hotkeyLabel = el('hotkey-label');
+    if (hotkeyLabel) hotkeyLabel.textContent = launcher ? 'Fallback hotkey (optional)' : 'Panel hotkey';
+    var hotkeyLegend = el('hotkey-legend');
+    if (hotkeyLegend) {
+      hotkeyLegend.textContent = launcher
+        ? 'Open IntelLite from the Magelight mod list (PageUp by default). To add a direct fallback, set a key in settings.json.'
+        : 'Hotkey is set in settings.json';
+    }
+
     // The confirmation preference (0/1). Reflected on the checkbox without
     // echoing a change back to the plugin.
     el('confirm-toggle').checked = (s.confirm === 1 || s.confirm === true);

@@ -1,13 +1,16 @@
 // IntelLite's panel hotkey (see hotkey.h).
 //
-// No input sink lives here: the host owns the toggle. panel.cpp reads the
-// stored DirectInput scancode (Scancode()) and binds it through Magelight's
-// BindHotkey, which fires outside engine menus and, while the page has key
-// focus, only for the view's own key (the close case). This module owns the
-// setting: the atomic scancode, the name <-> scancode mapping and the
-// settings.json round-trip. The binding is set ONLY by editing settings.json
-// (written at first run, read at startup); there is no in-game capture. The
-// default is Right Alt, and the panel displays the current key.
+// No key is bound by default. On Magelight 1.11+ the host mod list is the
+// primary way to open the panel; settings.json is the opt-in fallback for older
+// hosts or a host whose mod list the player turned off. No input sink lives
+// here: the host owns the toggle. panel.cpp reads the stored DirectInput
+// scancode (Scancode()) and binds it through Magelight's BindHotkey for those
+// cases, which fires outside engine menus and, while the page has key focus,
+// only for the view's own key (the close case). This module owns the setting:
+// the atomic scancode, the name <-> scancode mapping and the settings.json
+// round-trip. A key is set ONLY by editing settings.json (written at first run,
+// read at startup); there is no in-game capture. With no key set the panel
+// opens only from the mod list and displays "not set".
 
 #include "hotkey.h"
 
@@ -30,7 +33,9 @@ namespace intellite::hotkey
 	namespace
 	{
 		// DirectInput scancodes (DIK_*), the id Magelight's BindHotkey takes.
-		constexpr std::uint32_t kDefaultScancode = 0xB8;  // DIK_RALT (Right Alt)
+		// 0 means no fallback key is bound; on Magelight 1.11+ the mod list is
+		// the primary way in, and settings.json is the opt-in direct key.
+		constexpr std::uint32_t kDefaultScancode = 0;
 
 		std::atomic<std::uint32_t> g_scancode{ kDefaultScancode };
 		std::mutex                 g_settingsMutex;
@@ -49,6 +54,7 @@ namespace intellite::hotkey
 		{
 			// Letters and digits first (they are dense and common).
 			switch (a_code) {
+			case 0x00: return "not set";
 			case 0x02: return "1"; case 0x03: return "2"; case 0x04: return "3";
 			case 0x05: return "4"; case 0x06: return "5"; case 0x07: return "6";
 			case 0x08: return "7"; case 0x09: return "8"; case 0x0A: return "9";
@@ -214,6 +220,20 @@ namespace intellite::hotkey
 			return 0;
 		}
 
+		// True for a value that asks for no key: empty, "none" or "not set"
+		// (spaces/underscores/tabs ignored, case-insensitive).
+		bool IsNoneKeyName(const std::string& a_name)
+		{
+			std::string n;
+			n.reserve(a_name.size());
+			for (const char c : a_name) {
+				if (c == ' ' || c == '_' || c == '\t') continue;
+				n.push_back(static_cast<char>(
+					std::tolower(static_cast<unsigned char>(c))));
+			}
+			return n.empty() || n == "none" || n == "notset";
+		}
+
 		// Write the current binding to disk. Caller holds g_settingsMutex.
 		void PersistLocked()
 		{
@@ -221,15 +241,15 @@ namespace intellite::hotkey
 
 			nlohmann::json j;
 			j["hotkeyScancode"] = code;
-			j["hotkey"]         = ScancodeName(code);
-			j["_help"] = "Set the key by name (\"hotkey\") or DirectInput scancode "
-				"(\"hotkeyScancode\", 1-255). Names: F1-F12, A-Z, 0-9, Space, Tab, "
-				"Enter, Escape, Backspace, Insert, Delete, Home, End, PageUp, "
-				"PageDown, Up, Down, Left, Right, LeftShift, RightShift, LeftCtrl, "
-				"RightCtrl, LeftAlt, RightAlt, Minus, Equals, LBracket, RBracket, "
-				"Semicolon, Quote, Backquote, Backslash, Comma, Period, Slash, "
-				"Numpad0-Numpad9. The default is Right Alt. Examples: "
-				"RightAlt=184, G=34, F10=68.";
+			j["hotkey"]         = code == 0 ? "" : ScancodeName(code);
+			j["_help"] = "No fallback hotkey is bound by default. Leave \"hotkey\" empty "
+				"(or \"none\") and \"hotkeyScancode\" 0 to keep it off. Set a key by name "
+				"(\"hotkey\") or DirectInput scancode (\"hotkeyScancode\", 1-255) to add a "
+				"direct fallback. Names: F1-F12, A-Z, 0-9, Space, Tab, Enter, Escape, "
+				"Backspace, Insert, Delete, Home, End, PageUp, PageDown, Up, Down, Left, "
+				"Right, LeftShift, RightShift, LeftCtrl, RightCtrl, LeftAlt, RightAlt, "
+				"Minus, Equals, LBracket, RBracket, Semicolon, Quote, Backquote, Backslash, "
+				"Comma, Period, Slash, Numpad0-Numpad9. Examples: RightAlt=184, G=34, F10=68.";
 
 			const std::filesystem::path path = SettingsPath();
 			std::error_code ec;
@@ -253,7 +273,7 @@ namespace intellite::hotkey
 			if (!std::filesystem::exists(path, ec)) {
 				// First run: materialize the defaults so the file is visible and
 				// editable. The
-				// global still holds its default here (Right Alt).
+				// global still holds its default here (no key).
 				std::lock_guard lock(g_settingsMutex);
 				PersistLocked();
 				logs::info("hotkey: wrote default settings '{}'", fuzzy::PathToUtf8(path));
@@ -282,11 +302,16 @@ namespace intellite::hotkey
 			// field wins when both are present.
 			if (auto it = parsed.find("hotkey");
 				it != parsed.end() && it->is_string()) {
-				const std::uint32_t code = ParseKeyName(it->get<std::string>());
-				if (code != 0) {
-					g_scancode.store(code, std::memory_order_relaxed);
+				const std::string name = it->get<std::string>();
+				if (IsNoneKeyName(name)) {
+					g_scancode.store(0, std::memory_order_relaxed);
 				} else {
-					logs::warn("hotkey: unknown key name '{}' - ignoring", it->get<std::string>());
+					const std::uint32_t code = ParseKeyName(name);
+					if (code != 0) {
+						g_scancode.store(code, std::memory_order_relaxed);
+					} else {
+						logs::warn("hotkey: unknown key name '{}' - ignoring", name);
+					}
 				}
 			}
 
